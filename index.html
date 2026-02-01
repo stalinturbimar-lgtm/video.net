@@ -1,0 +1,109 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<title>Salas Pro</title>
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<style>
+body{background:#0f1220;color:#fff;font-family:sans-serif;text-align:center}
+input,button{padding:10px;margin:5px;border-radius:8px;border:none}
+button{background:#5865f2;color:white;cursor:pointer}
+#videos{display:flex;flex-wrap:wrap;justify-content:center}
+video{width:260px;margin:5px;border-radius:10px;background:black}
+#chat{background:#111;height:150px;overflow:auto;margin:10px;padding:5px}
+.admin{background:#1a1f3c;padding:10px;margin:10px;border-radius:10px}
+.hidden{display:none}
+</style>
+</head>
+<body>
+
+<h2>🎥 Salas con Código</h2>
+
+<div id="menu">
+<input id="name" placeholder="Nombre"><br>
+<input id="room" placeholder="Sala"><br>
+<input id="password" placeholder="Contraseña" type="password"><br>
+<button onclick="create()">Crear</button>
+<button onclick="join()">Unirse</button>
+</div>
+
+<div id="app" class="hidden">
+<div id="videos">
+<video id="local" autoplay muted></video>
+</div>
+
+<div id="chat"></div>
+<input id="msg"><button onclick="sendChat()">Enviar</button>
+
+<div id="admin" class="admin hidden">
+<h3>👑 Moderador</h3>
+<div id="users"></div>
+</div>
+</div>
+
+<script>
+let userId, roomCode, isOwner=false, peers={}, localStream;
+
+navigator.mediaDevices.getUserMedia({video:true,audio:true}).then(s=>{
+localStream=s; local.srcObject=s;
+});
+
+function create(){ start("/create"); }
+function join(){ start("/join"); }
+
+function start(url){
+roomCode=room.value;
+fetch(url,{method:"POST",headers:{"Content-Type":"application/json"},
+body:JSON.stringify({room:room.value,password:password.value,name:name.value})})
+.then(r=>r.json()).then(d=>{
+if(d.error){alert(d.error);return;}
+userId=d.uid; isOwner=d.owner;
+menu.classList.add("hidden");
+app.classList.remove("hidden");
+if(isOwner) admin.classList.remove("hidden");
+poll();
+});
+}
+
+function poll(){
+fetch("/poll",{headers:{"User-ID":userId,"Room-Code":roomCode}})
+.then(r=>r.json()).then(ms=>{
+ms.forEach(m=>{
+if(m.join && isOwner){
+users.innerHTML+=`
+<div>${m.name}
+<button onclick="kick('${m.join}')">❌</button>
+<button onclick="mute('${m.join}')">🔇</button>
+</div>`;
+}
+if(m.chat){
+chat.innerHTML+=`<div>${m.chat}</div>`;
+chat.scrollTop=chat.scrollHeight;
+}
+});
+setTimeout(poll,500);
+});
+}
+
+function sendChat(){
+fetch("/chat",{method:"POST",
+headers:{"Content-Type":"application/json","User-ID":userId,"Room-Code":roomCode},
+body:JSON.stringify({msg:msg.value})});
+msg.value="";
+}
+
+function kick(id){
+fetch("/admin",{method:"POST",
+headers:{"Content-Type":"application/json","User-ID":userId,"Room-Code":roomCode},
+body:JSON.stringify({action:"kick",target:id})});
+}
+
+function mute(id){
+fetch("/admin",{method:"POST",
+headers:{"Content-Type":"application/json","User-ID":userId,"Room-Code":roomCode},
+body:JSON.stringify({action:"mute",target:id})});
+}
+</script>
+</body>
+</html>
+
